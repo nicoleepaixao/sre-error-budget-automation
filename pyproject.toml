@@ -1,0 +1,20 @@
+[project]
+name = "sre-error-budget"
+version = "0.1.0"
+description = "Error budget calculator, multi-window burn-rate rules and deploy-freeze policy (stdlib only)"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+sre-budget = "sre_budget.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
