@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from sre_budget import SLO, Sample, Policy, compute_budget, decide, evaluate_rules
+from sre_budget import SLO, Policy, compute_budget, decide, evaluate_rules
 from sre_budget.models import Sample as S
 
 NOW = datetime(2026, 1, 31, tzinfo=timezone.utc)
@@ -23,7 +23,7 @@ def test_rule_needs_both_windows():
     samples = steady(0.0)
     samples = [S(s.ts, s.total - (s.total // 10 if s.ts < NOW - timedelta(minutes=30) else 0), s.total)
                for s in samples]
-    fast = [r for r in evaluate_rules(samples, NOW, SLO999) if r.rule.name == "fast-burn"][0]
+    fast = next(r for r in evaluate_rules(samples, NOW, SLO999) if r.rule.name == "fast-burn")
     assert fast.long_burn >= 14.4 and fast.short_burn == 0 and not fast.firing
 
 

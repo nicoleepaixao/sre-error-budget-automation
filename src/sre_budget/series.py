@@ -31,9 +31,10 @@ def load_csv(path: str | Path) -> list[Sample]:
     return samples
 
 
-def evaluate(samples: list[Sample], slo: SLO, policy: Policy = Policy(),
+def evaluate(samples: list[Sample], slo: SLO, policy: Policy | None = None,
              change_type: str = "feature", now: datetime | None = None
              ) -> tuple[BudgetStatus, list[RuleResult], Decision]:
+    policy = policy or Policy()
     now = now or samples[-1].ts
     start = now - timedelta(days=slo.window_days)
     in_window = [s for s in samples if start < s.ts <= now]

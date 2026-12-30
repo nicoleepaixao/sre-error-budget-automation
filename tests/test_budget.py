@@ -1,6 +1,6 @@
 import pytest
 
-from sre_budget import SLO, compute_budget, burn_rate
+from sre_budget import SLO, burn_rate, compute_budget
 
 
 def test_slo_budget_fraction():

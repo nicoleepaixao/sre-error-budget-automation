@@ -1,0 +1,34 @@
+# Example SLOs for "search-service". Metric names assume the standard http_requests_total and
+# http_request_duration_seconds histogram; adjust the selectors to your own metrics.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: search-service
+  namespace: monitoring
+spec:
+  service: "search-service"
+  labels:
+    team: search
+    criticality: standard
+  slos:
+    - name: availability
+      objective: 99.5
+      sli:
+        events:
+          errorQuery: sum(rate(http_requests_total{service="search-service",code=~"5.."}[{{.window}}]))
+          totalQuery: sum(rate(http_requests_total{service="search-service"}[{{.window}}]))
+      alerting:
+        name: SearchServiceAvailability
+        annotations:
+          runbook_url: "https://runbooks.example.com/search-service/availability"
+    - name: latency
+      objective: 99.0
+      sli:
+        events:
+          # Bad events = all requests minus those faster than the threshold bucket (le="0.2").
+          errorQuery: sum(rate(http_request_duration_seconds_count{service="search-service"}[{{.window}}])) - sum(rate(http_request_duration_seconds_bucket{service="search-service",le="0.2"}[{{.window}}]))
+          totalQuery: sum(rate(http_request_duration_seconds_count{service="search-service"}[{{.window}}]))
+      alerting:
+        name: SearchServiceLatency
+        annotations:
+          runbook_url: "https://runbooks.example.com/search-service/latency"

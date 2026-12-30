@@ -1,12 +1,17 @@
 [project]
 name = "sre-error-budget"
 version = "0.1.0"
-description = "Error budget calculator, multi-window burn-rate rules and deploy-freeze policy (stdlib only)"
+description = "Error budget calculator, multi-window burn-rate rules and deploy-freeze policy (budget calculator uses only the standard library)"
 requires-python = ">=3.10"
+dependencies = ["PyYAML>=6"]
 license = { text = "MIT" }
 
 [project.scripts]
 sre-budget = "sre_budget.cli:main"
+slo-burn-gen = "slo_burn.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -18,3 +23,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"

@@ -1,0 +1,38 @@
+# Alertmanager routing for SLO burn rate alerts.
+#   route=page   (fast, moderate)  -> on-call via PagerDuty
+#   route=ticket (slow, chronic)   -> Slack channel (a ticket is opened from there)
+# Secrets are read from files mounted from a Kubernetes Secret; nothing sensitive lives in this repo.
+route:
+  receiver: default-null
+  group_by: [slo_service, slo_name, alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['route="page"', 'severity="critical"']
+      receiver: pagerduty-oncall
+      repeat_interval: 1h
+    - matchers: ['route="page"']
+      receiver: pagerduty-oncall
+    - matchers: ['route="ticket"']
+      receiver: slack-slo-tickets
+      repeat_interval: 24h
+
+inhibit_rules:
+  # While the fast burn alert fires, the slower alerts of the same SLO add no information.
+  - source_matchers: ['burn_tier="fast"']
+    target_matchers: ['burn_tier=~"moderate|slow|chronic"']
+    equal: [slo_service, slo_name]
+
+receivers:
+  - name: default-null
+  - name: pagerduty-oncall
+    pagerduty_configs:
+      - routing_key_file: /etc/alertmanager/secrets/pagerduty-routing-key
+        description: '{{ .CommonAnnotations.summary }}'
+  - name: slack-slo-tickets
+    slack_configs:
+      - api_url_file: /etc/alertmanager/secrets/slack-webhook-url
+        channel: '#slo-tickets'
+        title: '{{ .CommonAnnotations.summary }}'
+        text: '{{ .CommonAnnotations.description }} Runbook: {{ .CommonAnnotations.runbook_url }}'

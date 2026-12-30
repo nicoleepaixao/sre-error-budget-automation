@@ -1,0 +1,112 @@
+{
+ "idioma": "en",
+ "largura": 900,
+ "altura": 340,
+ "caixas": [
+  {
+   "id": "slo",
+   "estilo": "destaque",
+   "titulo": "SLO in YAML",
+   "linhas": [
+    "objective and queries"
+   ],
+   "x": 30,
+   "y": 60,
+   "w": 220,
+   "h": 92
+  },
+  {
+   "id": "gen",
+   "estilo": "destaque",
+   "titulo": "Rule generator",
+   "linhas": [
+    "recording rules",
+    "4 alert tiers"
+   ],
+   "x": 340,
+   "y": 60,
+   "w": 220,
+   "h": 92
+  },
+  {
+   "id": "prom",
+   "estilo": "neutra",
+   "titulo": "Prometheus",
+   "linhas": [
+    "Alertmanager",
+    "page or ticket"
+   ],
+   "x": 650,
+   "y": 60,
+   "w": 220,
+   "h": 92
+  },
+  {
+   "id": "csv",
+   "estilo": "destaque",
+   "titulo": "Event counts",
+   "linhas": [
+    "CSV: good and total"
+   ],
+   "x": 30,
+   "y": 210,
+   "w": 220,
+   "h": 92
+  },
+  {
+   "id": "pol",
+   "estilo": "destaque",
+   "titulo": "Budget and policy",
+   "linhas": [
+    "burn rate",
+    "OPEN to FREEZE"
+   ],
+   "x": 340,
+   "y": 210,
+   "w": 220,
+   "h": 92
+  },
+  {
+   "id": "ci",
+   "estilo": "neutra",
+   "titulo": "Deploy gate",
+   "linhas": [
+    "exit code in CI"
+   ],
+   "x": 650,
+   "y": 210,
+   "w": 220,
+   "h": 92
+  }
+ ],
+ "setas": [
+  {
+   "de": "slo",
+   "para": "gen",
+   "rotulo": "read",
+   "cor": "azul",
+   "fluxo": "The SLO definition is validated and turned into rules."
+  },
+  {
+   "de": "gen",
+   "para": "prom",
+   "rotulo": "apply",
+   "cor": "azul",
+   "fluxo": "The generated PrometheusRule manifests are applied to Prometheus."
+  },
+  {
+   "de": "csv",
+   "para": "pol",
+   "rotulo": "read",
+   "cor": "azul",
+   "fluxo": "Event counts give the budget spent and the current burn rate."
+  },
+  {
+   "de": "pol",
+   "para": "ci",
+   "rotulo": "decide",
+   "cor": "azul",
+   "fluxo": "The policy allows or blocks the deploy."
+  }
+ ]
+}

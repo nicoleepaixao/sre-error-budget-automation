@@ -1,0 +1,34 @@
+# Example SLOs for "api-gateway". Metric names assume the standard http_requests_total and
+# http_request_duration_seconds histogram; adjust the selectors to your own metrics.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: api-gateway
+  namespace: monitoring
+spec:
+  service: "api-gateway"
+  labels:
+    team: platform
+    criticality: critical
+  slos:
+    - name: availability
+      objective: 99.9
+      sli:
+        events:
+          errorQuery: sum(rate(http_requests_total{service="api-gateway",code=~"5.."}[{{.window}}]))
+          totalQuery: sum(rate(http_requests_total{service="api-gateway"}[{{.window}}]))
+      alerting:
+        name: ApiGatewayAvailability
+        annotations:
+          runbook_url: "https://runbooks.example.com/api-gateway/availability"
+    - name: latency
+      objective: 99.0
+      sli:
+        events:
+          # Bad events = all requests minus those faster than the threshold bucket (le="0.3").
+          errorQuery: sum(rate(http_request_duration_seconds_count{service="api-gateway"}[{{.window}}])) - sum(rate(http_request_duration_seconds_bucket{service="api-gateway",le="0.3"}[{{.window}}]))
+          totalQuery: sum(rate(http_request_duration_seconds_count{service="api-gateway"}[{{.window}}]))
+      alerting:
+        name: ApiGatewayLatency
+        annotations:
+          runbook_url: "https://runbooks.example.com/api-gateway/latency"

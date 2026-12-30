@@ -1,0 +1,34 @@
+# Example SLOs for "ml-inference". Metric names assume the standard http_requests_total and
+# http_request_duration_seconds histogram; adjust the selectors to your own metrics.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: ml-inference
+  namespace: monitoring
+spec:
+  service: "ml-inference"
+  labels:
+    team: ml
+    criticality: standard
+  slos:
+    - name: availability
+      objective: 99.9
+      sli:
+        events:
+          errorQuery: sum(rate(http_requests_total{service="ml-inference",code=~"5.."}[{{.window}}]))
+          totalQuery: sum(rate(http_requests_total{service="ml-inference"}[{{.window}}]))
+      alerting:
+        name: MlInferenceAvailability
+        annotations:
+          runbook_url: "https://runbooks.example.com/ml-inference/availability"
+    - name: latency
+      objective: 99.0
+      sli:
+        events:
+          # Bad events = all requests minus those faster than the threshold bucket (le="1").
+          errorQuery: sum(rate(http_request_duration_seconds_count{service="ml-inference"}[{{.window}}])) - sum(rate(http_request_duration_seconds_bucket{service="ml-inference",le="1"}[{{.window}}]))
+          totalQuery: sum(rate(http_request_duration_seconds_count{service="ml-inference"}[{{.window}}]))
+      alerting:
+        name: MlInferenceLatency
+        annotations:
+          runbook_url: "https://runbooks.example.com/ml-inference/latency"

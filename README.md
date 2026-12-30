@@ -1,83 +1,115 @@
-# sre-error-budget-automation
+<div align="center">
 
-![Status](https://img.shields.io/badge/status-private-lightgrey)
-![License](https://img.shields.io/badge/license-MIT-blue)
+# SRE Error Budget Automation
 
-Error budget calculator, multi-window burn-rate rules and a deploy-freeze policy that can run as a CI gate. Pure Python standard library, no cloud account and no running Prometheus needed to use or test it.
+**Turn an SLO into two things: burn-rate alerts that page only when it matters and a deploy decision.**
 
-## Problem
+![License](https://img.shields.io/badge/license-MIT-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 
-An SLO without a consequence is just a dashboard. This repo turns an SLO into a decision: given good/total event counts, how much of the error budget is spent, how fast is it burning right now, and is it safe to ship a feature?
+**[Implementation guide (PDF)](docs/implementation-guide.pdf)**
 
-## How it works
+</div>
 
-```
-CSV (ts,good,total)  ->  budget over the SLO window  ->  \
-                     ->  burn rate in 4 window pairs  ->   >  policy  ->  OPEN | CAUTION | FREEZE | NO_DATA
-                                                           /              + exit code for CI
-```
+---
 
-- **Budget** (`budget.py`): allowed bad events = total x (1 - SLO); consumed = bad / allowed.
-- **Burn rate** (`burn.py`): error rate / allowed error rate. A rule fires only when the long AND the short window are both at or above the threshold. Defaults follow the multiwindow, multi-burn-rate table of the Google SRE Workbook (30-day SLO): 14.4 (1h/5m, page), 6 (6h/30m, page), 3 (1d/2h, ticket), 1 (3d/6h, ticket).
-- **Policy** (`policy.py`):
-  - `FREEZE` when the budget is exhausted, or when a `page` rule fires (`--no-freeze-on-page` disables the second condition).
-  - `CAUTION` when less than 25% of the budget is left, or a `ticket` rule fires. Deploys still allowed.
-  - `NO_DATA` when there is no traffic in the window. Fails closed (deploy blocked), because "no data" is not "no errors".
-  - Change types `reliability` and `security` pass through a freeze (`--change-type`), since they reduce risk.
-- **Exit codes** (`cli.py`): `0` deploy allowed, `20` blocked by freeze, `30` no data, `2` invalid input.
+## Overview
 
-Architecture diagram: pending (to be generated with the `arquitetura-diagrama` skill).
+An SLO without a consequence is just a dashboard. This repository generates Prometheus multi-window, multi-burn-rate alert rules from SLOs written in YAML, and calculates how much error budget is left to decide whether a deploy may go ahead. Both work offline, without a cluster.
 
-## Run
+---
 
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install pytest
-export PYTHONPATH=src            # or: pip install -e .
+## Architecture
 
-python -m sre_budget samples/healthy.csv
-python -m sre_budget samples/outage.csv --json
-python -m sre_budget samples/exhausted.csv --change-type reliability   # exempt, exit 0
-```
+![Architecture](docs/arquitetura.svg)
 
-CSV format: header `ts,good,total`, ISO-8601 timestamps with timezone. Each row is the count of events in the interval ending at `ts`. The "now" of the evaluation is the last timestamp.
+- **Alerting (`slo_burn`):** SLO YAML to PrometheusRule manifests, plus an offline simulator and Alertmanager routing.
+- **Policy (`sre_budget`):** good/total counts to budget, burn rate and `OPEN`, `CAUTION`, `FREEZE` or `NO_DATA`.
 
-Example use as a deploy gate (not executed anywhere yet, see limits):
+The math is explained in [docs/burn-rate-explained.md](docs/burn-rate-explained.md).
+
+---
+
+## Key Information
+
+| Tier | Burn rate | Windows (long + short) | 30-day budget consumed | Route |
+|---|---|---|---|---|
+| fast | 14.4 | 1h + 5m | 2% | page |
+| moderate | 6 | 6h + 30m | 5% | page |
+| slow | 3 | 1d + 2h | 10% | ticket |
+| chronic | 1 | 3d + 6h | 10% | ticket |
+
+An alert or rule fires only when the long and the short window are both above the threshold.
+
+---
+
+## Tech Stack
+
+| Tool | Use | Why |
+|---|---|---|
+| Python | both packages | small and easy to test |
+| PyYAML | SLO definitions | readable and reviewable |
+| Prometheus Operator format | generated rules | applies to common Kubernetes setups |
+| GitHub Actions | tests, stale-file check, promtool | rules validated by the real parser |
+
+---
+
+## Getting Started
+
+1. Install: `python3 -m venv .venv && . .venv/bin/activate && make install`
+2. Describe a service in `slos/<service>.yaml`.
+3. Generate the alert rules: `make generate`
+4. Evaluate the budget: `python -m sre_budget samples/outage.csv`
+5. Use it as a deploy gate:
 
 ```yaml
 - run: python -m sre_budget metrics/last-30d.csv --change-type feature
 ```
 
-A non-zero exit fails the job and blocks the deploy.
+Exit codes: `0` allowed, `20` frozen, `30` no data, `2` invalid input. `reliability` and `security` changes pass through a freeze.
 
-## Sample series
+The CSV header is `ts,good,total`, with ISO-8601 timestamps and timezone.
 
-`samples/*.csv` are **synthetic**, generated by `scripts/gen_samples.py` (deterministic). They are not measurements of any real system.
+---
 
-| Scenario | What it models | Result |
-|---|---|---|
-| `healthy` | 0.05% errors all month | OPEN, ~48% budget left |
-| `slow_burn` | 0.06% errors, then 0.3% for the last 3 days | CAUTION, ticket rules firing |
-| `exhausted` | 0.2% errors for 27 days, clean last 3 days | FREEZE (budget spent, no active burn) |
-| `outage` | healthy month, 20% errors in the last hour | FREEZE by fast burn, budget not yet exhausted |
-
-## Tests
+## Running Tests
 
 ```bash
-python -m pytest -q
+make test     # all tests
+make check    # fails if generated/ is out of date
 ```
 
-30 tests: budget math, burn-rate values, both-windows requirement, policy states, exemptions, fail-closed on no data, the four scenarios end to end (state, firing rules, exit code), JSON output and invalid input. CI (`.github/workflows/ci.yml`) runs them on Python 3.10 and 3.12 and checks that the samples are reproducible.
+---
 
-## Limits and what was NOT tested
+## Project Structure
 
-- Only availability-style SLIs (good/total counts). Latency SLOs must be pre-reduced to good/total.
-- Input is a CSV. There is **no** Prometheus/PromQL query, Alertmanager, Grafana, Slack or PostgreSQL integration yet, although the original idea listed them. Nothing was tested against a real Prometheus.
-- The CI workflow was written but not run on GitHub (repo is local only). The deploy-gate snippet above was not run in a real pipeline.
-- `pip install -e .` / the `sre-budget` console script were not exercised; tests and examples use `PYTHONPATH=src`.
-- Thresholds, the 25% caution level and the freeze-on-page choice are defaults I picked, not values validated against production incidents. Tune them per service.
-- No state: each run evaluates the CSV alone, so there is no history, no executive report and no freeze "release" workflow.
+```text
+slos/          SLO definitions (4 example services)
+src/slo_burn/  rule generator and simulator
+src/sre_budget/ budget, burn rate and policy
+generated/     PrometheusRule manifests (committed and checked)
+manifests/     Alertmanager routing
+samples/       synthetic series
+tests/         tests for both packages
+```
 
-## License
+---
 
-MIT
+## Features
+
+- Recording rules for seven windows and four alert tiers.
+- Fails closed when there is no data.
+- Simulation of incidents, blips and slow degradation on synthetic traffic.
+
+---
+
+## Connect
+
+[![GitHub](https://img.shields.io/badge/GitHub-nicoleepaixao-181717?style=for-the-badge&logo=github)](https://github.com/nicoleepaixao)
+
+---
+
+## Disclaimer
+
+Not run against a real Prometheus or cluster: the simulator is an own re-implementation (1 sample per minute, no `for:`), and PagerDuty and Slack delivery were not tested. Sample series are synthetic, metric names and runbook URLs in the examples are placeholders, and the thresholds are defaults to tune per service. The generator reads the Sloth `PrometheusServiceLevel` format but is not Sloth.
+
+_Last updated: December 2026_

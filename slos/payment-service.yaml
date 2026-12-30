@@ -1,0 +1,34 @@
+# Example SLOs for "payment-service". Metric names assume the standard http_requests_total and
+# http_request_duration_seconds histogram; adjust the selectors to your own metrics.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: payment-service
+  namespace: monitoring
+spec:
+  service: "payment-service"
+  labels:
+    team: payments
+    criticality: critical
+  slos:
+    - name: availability
+      objective: 99.99
+      sli:
+        events:
+          errorQuery: sum(rate(http_requests_total{service="payment-service",code=~"5.."}[{{.window}}]))
+          totalQuery: sum(rate(http_requests_total{service="payment-service"}[{{.window}}]))
+      alerting:
+        name: PaymentServiceAvailability
+        annotations:
+          runbook_url: "https://runbooks.example.com/payment-service/availability"
+    - name: latency
+      objective: 99.9
+      sli:
+        events:
+          # Bad events = all requests minus those faster than the threshold bucket (le="0.5").
+          errorQuery: sum(rate(http_request_duration_seconds_count{service="payment-service"}[{{.window}}])) - sum(rate(http_request_duration_seconds_bucket{service="payment-service",le="0.5"}[{{.window}}]))
+          totalQuery: sum(rate(http_request_duration_seconds_count{service="payment-service"}[{{.window}}]))
+      alerting:
+        name: PaymentServiceLatency
+        annotations:
+          runbook_url: "https://runbooks.example.com/payment-service/latency"
