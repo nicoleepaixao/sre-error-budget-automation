@@ -39,3 +39,7 @@ jobs:
         run: |
           slo-burn-gen generate slos /tmp/plain --format plain
           ./promtool check rules /tmp/plain/*.yaml
+      - name: Alerts fire and resolve in the Prometheus engine
+        run: |
+          cp tests/promtool/api-gateway.test.yaml /tmp/plain/
+          ./promtool test rules /tmp/plain/api-gateway.test.yaml

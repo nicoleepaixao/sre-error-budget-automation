@@ -1,0 +1,53 @@
+# Run by CI with the real Prometheus engine: promtool test rules.
+# Counters grow once per minute; 6000 requests per minute.
+rule_files:
+  - api-gateway-rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # Healthy traffic (0.05% errors, half the budget rate): nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="api-gateway",code="200"}'
+        values: '0+5997x360'
+      - series: 'http_requests_total{service="api-gateway",code="500"}'
+        values: '0+3x360'
+    promql_expr_test:
+      - expr: count(ALERTS{alertstate="firing"})
+        eval_time: 6h
+        exp_samples: []
+
+  # Six healthy hours, 20 minutes of total outage, then recovery.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="api-gateway",code="200"}'
+        values: '0+6000x360 2160000+0x19 2166000+6000x29'
+      - series: 'http_requests_total{service="api-gateway",code="500"}'
+        values: '0+0x360 6000+6000x19 120000+0x29'
+    promql_expr_test:
+      - expr: count(ALERTS{alertstate="firing"})
+        eval_time: 5h
+        exp_samples: []
+      - expr: count by (route) (ALERTS{alertstate="firing",severity="critical"})
+        eval_time: 6h10m
+        exp_samples:
+          - labels: '{route="page"}'
+            value: 1
+      # Recovery: the short window clears and the critical page resolves.
+      - expr: count(ALERTS{alertstate="firing",severity="critical"})
+        eval_time: 6h30m
+        exp_samples: []
+
+  # Slow degradation (0.4% errors, 4x burn): tickets, never a page.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{service="api-gateway",code="200"}'
+        values: '0+5976x360'
+      - series: 'http_requests_total{service="api-gateway",code="500"}'
+        values: '0+24x360'
+    promql_expr_test:
+      - expr: count by (route) (ALERTS{alertstate="firing"})
+        eval_time: 6h
+        exp_samples:
+          - labels: '{route="ticket"}'
+            value: 2
