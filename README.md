@@ -76,7 +76,15 @@ The CSV header is `ts,good,total`, with ISO-8601 timestamps and timezone.
 ```bash
 make test     # all tests
 make check    # fails if generated/ is out of date
+make promtool-test   # needs promtool installed
 ```
+
+| Scenario run by `promtool test rules` | Expected and observed |
+|---|---|
+| 6 hours at 0.05% errors | no alert |
+| 20 minutes of total outage | critical page fires, then resolves after recovery |
+| 0.4% errors (4x burn) | tickets only, no page |
+
 
 ---
 
@@ -110,6 +118,6 @@ tests/         tests for both packages
 
 ## Disclaimer
 
-Not run against a real Prometheus or cluster: the simulator is an own re-implementation (1 sample per minute, no `for:`), and PagerDuty and Slack delivery were not tested. Sample series are synthetic, metric names and runbook URLs in the examples are placeholders, and the thresholds are defaults to tune per service. The generator reads the Sloth `PrometheusServiceLevel` format but is not Sloth.
+The alert rules are checked and exercised in CI by the Prometheus engine (`promtool check rules` and `promtool test rules`, availability SLO of the api-gateway example). They were not applied to a running cluster, and PagerDuty and Slack delivery were not tested. The Python simulator is an own re-implementation (1 sample per minute, no `for:`). Sample series are synthetic, metric names and runbook URLs in the examples are placeholders, and the thresholds are defaults to tune per service. The generator reads the Sloth `PrometheusServiceLevel` format but is not Sloth.
 
 _Last updated: December 2026_

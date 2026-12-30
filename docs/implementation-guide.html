@@ -15,4 +15,52 @@ src/sre_budget/ budget, burn rate and policy
 generated/     PrometheusRule manifests (committed and checked)
 manifests/     Alertmanager routing
 samples/       synthetic series
-tests/         tests for both packages</pre><h1>7. Limitations</h1><p>Not run against a real Prometheus or cluster: the simulator is an own re-implementation (1 sample per minute, no <code>for:</code>), and PagerDuty and Slack delivery were not tested. Sample series are synthetic, metric names and runbook URLs in the examples are placeholders, and the thresholds are defaults to tune per service. The generator reads the Sloth <code>PrometheusServiceLevel</code> format but is not Sloth.</p></body></html>
+tests/         tests for both packages</pre><h1>7. Limitations</h1><p>The alert rules are checked and exercised in CI by the Prometheus engine (<code>promtool check rules</code> and <code>promtool test rules</code>, availability SLO of the api-gateway example). They were not applied to a running cluster, and PagerDuty and Slack delivery were not tested. The Python simulator is an own re-implementation (1 sample per minute, no <code>for:</code>). Sample series are synthetic, metric names and runbook URLs in the examples are placeholders, and the thresholds are defaults to tune per service. The generator reads the Sloth <code>PrometheusServiceLevel</code> format but is not Sloth.</p><h1 style="break-before:page">8. A worked example</h1><p>The SLO definition you write:</p><pre># Example SLOs for &quot;api-gateway&quot;. Metric names assume the standard http_requests_total and
+# http_request_duration_seconds histogram; adjust the selectors to your own metrics.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: api-gateway
+  namespace: monitoring
+spec:
+  service: &quot;api-gateway&quot;
+  labels:
+    team: platform
+    criticality: critical
+  slos:
+    - name: availability
+      objective: 99.9
+      sli:
+        events:
+          errorQuery: sum(rate(http_requests_total{service=&quot;api-gateway&quot;,code=~&quot;5..&quot;}[{{.window}}]))
+          totalQuery: sum(rate(http_requests_total{service=&quot;api-gateway&quot;}[{{.window}}]))
+      alerting:
+        name: ApiGatewayAvailability
+        annotations:
+          runbook_url: &quot;https://runbooks.example.com/api-gateway/availability&quot;
+    - name: latency
+      objective: 99.0
+      sli:
+        events:
+          # Bad events = all requests minus those faster than the threshold bucket (le=&quot;0.3&quot;).
+          errorQuery: sum(rate(http_request_duration_seconds_count{service=&quot;api-gateway&quot;}[{{.window}}])) - sum(rate(http_request_duration_seconds_bucket{service=&quot;api-gateway&quot;,le=&quot;0.3&quot;}[{{.window}}]))
+          totalQuery: sum(rate(http_request_duration_seconds_count{service=&quot;api-gateway&quot;}[{{.window}}]))
+      alerting:
+        name: ApiGatewayLatency
+        annotations:
+          runbook_url: &quot;https://runbooks.example.com/api-gateway/latency&quot;
+</pre><p>One of the four alerts generated from it. Both windows must be above the threshold:</p><pre>    - alert: ApiGatewayAvailability
+      expr: slo:sli_error:ratio_rate1h{slo_service=&quot;api-gateway&quot;,slo_name=&quot;availability&quot;} &gt; (14.4 * 0.001) and slo:sli_error:ratio_rate5m{slo_service=&quot;api-gateway&quot;,slo_name=&quot;availability&quot;} &gt; (14.4 * 0.001)
+      labels:
+        team: platform
+        criticality: critical
+        slo_service: api-gateway
+        slo_name: availability
+        severity: critical
+        route: page
+        burn_tier: fast
+      annotations:
+        summary: &#x27;api-gateway/availability: error budget burning 14.4x too fast (1h and 5m windows)&#x27;
+        description: &#x27;SLO 99.9% over 30d. At this burn rate 2% of the budget is consumed in 1h. Current error ratio over the long window: {{ $value | humanizePercentage }}.&#x27;
+        runbook_url: https://runbooks.example.com/api-gateway/availability
+</pre><h1>9. What was verified with Prometheus</h1><p>The CI runs these scenarios in the Prometheus engine with synthetic counters.</p><table><tr><th>Scenario</th><th>Result</th></tr><tr><td>6 hours at 0.05% errors</td><td>no alert</td></tr><tr><td>20 minutes of total outage</td><td>critical page fires, then resolves</td></tr><tr><td>0.4% errors (4x burn)</td><td>tickets only, no page</td></tr></table></body></html>
